@@ -1,0 +1,66 @@
+name: Bug report
+description: An illegal move accepted, a game that hangs, a wrong cost figure, a crash.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If an agent made a move you think is illegal, please include the FEN — the engine
+        rejects anything outside its own legal-move list, so a genuine escape from that
+        boundary is the most serious class of bug this project can have.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - Engine (legality, SAN/UCI, game status)
+        - Orchestrator (turn loop, retries, API)
+        - Agents (tool calls, prompts, provider wiring)
+        - Web UI (board, move list, cost panel)
+        - AppHost / Aspire (startup, service discovery, telemetry)
+        - Cost tracking
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Which backend was playing?
+      multiple: true
+      options:
+        - Human (no model)
+        - Claude (direct Anthropic API)
+        - Azure OpenAI
+        - Azure AI Foundry
+        - Ollama (local)
+    validations:
+      required: true
+
+  - type: textarea
+    id: position
+    attributes:
+      label: Position (FEN) and move
+      description: The FEN before the move, and the UCI/SAN of the move involved. Skip if not move-related.
+      render: text
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: From the Aspire dashboard or the console. Redact any API key before pasting.
+      render: shell
+
+  - type: input
+    id: dotnet
+    attributes:
+      label: .NET SDK version
+      description: Output of `dotnet --version`

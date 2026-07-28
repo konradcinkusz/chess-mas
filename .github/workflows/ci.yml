@@ -1,10 +1,15 @@
-name: Build and Test
+# Builds the solution and runs both test suites on every pull request and on pushes to
+# master. Nothing here needs Docker, a model API key or a live service: the engine tests
+# are pure rules checks and the orchestrator tests cover cost maths and the human-move
+# gate, so this is a plain restore/build/test.
+name: ci
 
 on:
   push:
-    branches: [main]
+    branches:
+      - master
   pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -14,7 +19,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET
+      # global.json pins the SDK band; keeping the version in one place stops CI and
+      # local builds from drifting apart.
+      - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -23,17 +30,18 @@ jobs:
         run: dotnet restore ChessMas.sln
 
       - name: Build
-        run: dotnet build ChessMas.sln --no-restore --configuration Release
+        run: dotnet build ChessMas.sln --configuration Release --no-restore
 
-      - name: Test (Engine)
-        run: dotnet test tests/ChessMas.Engine.Tests/ChessMas.Engine.Tests.csproj --no-build --configuration Release --logger "trx;LogFileName=engine-test-results.trx"
-
-      - name: Test (Orchestrator)
-        run: dotnet test tests/ChessMas.Orchestrator.Tests/ChessMas.Orchestrator.Tests.csproj --no-build --configuration Release --logger "trx;LogFileName=orchestrator-test-results.trx"
+      - name: Test
+        run: >
+          dotnet test ChessMas.sln --configuration Release --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory ./test-results
 
       - name: Publish test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: "**/test-results.trx"
+          path: ./test-results/**/*.trx
+          if-no-files-found: ignore
