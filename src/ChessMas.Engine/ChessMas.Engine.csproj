@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ChessMas.Engine</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      Chess rules library: legal move generation, FEN/PGN, check/mate/stalemate detection,
+      SAN <-> UCI conversion. Verified public API surface as of package v1.6.0:
+      ChessGame(), ChessGame(fen), MakeMove(Move, alreadyValidated), AllMoves[i].SAN,
+      GetFen(), GameResult, WhoseTurn, Player enum.
+      Run `dotnet add package ChessDotNetCore` and pin the resolved version here;
+      double-check GetValidMoves(...) signature against IntelliSense before first build —
+      library is small/single-maintainer and method names have shifted across versions.
+    -->
+    <PackageReference Include="ChessDotNetCore" Version="1.6.0" />
+  </ItemGroup>
+
+</Project>

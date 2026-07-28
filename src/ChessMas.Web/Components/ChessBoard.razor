@@ -1,0 +1,76 @@
+@* Minimal self-contained board renderer: parses FEN placement field and draws
+   an 8x8 grid with unicode chess glyphs. No external JS chess-board library
+   dependency — keeps ChessMas.Web free of a third-party UI package whose API
+   this sketch can't verify. Swap in chessboard.js or a React/Blazor wrapper
+   later if you want drag-and-drop or animation. *@
+
+<div class="chess-board">
+    @for (var rank = 0; rank < 8; rank++)
+    {
+        <div class="board-row">
+            @for (var file = 0; file < 8; file++)
+            {
+                var isLight = (rank + file) % 2 == 0;
+                var piece = _board[rank, file];
+                <div class="@($"square {(isLight ? "light" : "dark")}")">
+                    @if (piece != '\0')
+                    {
+                        <span class="piece">@GetGlyph(piece)</span>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Fen { get; set; }
+
+    private char[,] _board = new char[8, 8];
+
+    protected override void OnParametersSet()
+    {
+        _board = ParseFenPlacement(Fen);
+    }
+
+    private static char[,] ParseFenPlacement(string? fen)
+    {
+        var board = new char[8, 8];
+        if (string.IsNullOrWhiteSpace(fen))
+        {
+            return board;
+        }
+
+        var placement = fen.Split(' ')[0];
+        var ranks = placement.Split('/');
+
+        for (var rankIndex = 0; rankIndex < ranks.Length && rankIndex < 8; rankIndex++)
+        {
+            var file = 0;
+            foreach (var c in ranks[rankIndex])
+            {
+                if (char.IsDigit(c))
+                {
+                    file += c - '0';
+                }
+                else
+                {
+                    if (file < 8)
+                    {
+                        board[rankIndex, file] = c;
+                    }
+                    file++;
+                }
+            }
+        }
+
+        return board;
+    }
+
+    private static string GetGlyph(char fenChar) => fenChar switch
+    {
+        'K' => "♔", 'Q' => "♕", 'R' => "♖", 'B' => "♗", 'N' => "♘", 'P' => "♙",
+        'k' => "♚", 'q' => "♛", 'r' => "♜", 'b' => "♝", 'n' => "♞", 'p' => "♟",
+        _ => ""
+    };
+}

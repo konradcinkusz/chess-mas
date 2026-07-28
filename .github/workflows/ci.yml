@@ -1,0 +1,39 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore ChessMas.sln
+
+      - name: Build
+        run: dotnet build ChessMas.sln --no-restore --configuration Release
+
+      - name: Test (Engine)
+        run: dotnet test tests/ChessMas.Engine.Tests/ChessMas.Engine.Tests.csproj --no-build --configuration Release --logger "trx;LogFileName=engine-test-results.trx"
+
+      - name: Test (Orchestrator)
+        run: dotnet test tests/ChessMas.Orchestrator.Tests/ChessMas.Orchestrator.Tests.csproj --no-build --configuration Release --logger "trx;LogFileName=orchestrator-test-results.trx"
+
+      - name: Publish test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/test-results.trx"

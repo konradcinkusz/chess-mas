@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ChessMas.Agents</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Microsoft Agent Framework core: AIAgent, AsAIAgent, AIFunctionFactory. 1.0 GA (Apr 2026). -->
+    <PackageReference Include="Microsoft.Agents.AI" Version="1.10.0" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="9.4.0" />
+
+    <!--
+      Azure AI Foundry support. This is the one deliberate exception to "this project
+      stays provider-agnostic": AIProjectClient.AsAIAgent(...) builds an AIAgent directly,
+      with no IChatClient step in between, so there's no way to keep Foundry construction
+      behind the generic IChatClient path used for Anthropic-direct/plain Azure OpenAI/
+      Ollama. ChessMas.Orchestrator still owns *which* backend each side uses (config-driven);
+      this project just needs to know how to build an AIAgent from a project client when asked.
+      Confirmed API surface (per Microsoft Learn, mid-2026): AIProjectClient(endpoint, credential)
+      .AsAIAgent(model:, name:, instructions:, tools:).
+    -->
+    <!--
+      NOTE: Azure.AI.Projects versioning has a documented gotcha (per Microsoft's own
+      package README): if your Foundry resource uses a project *endpoint* (the currently
+      recommended shape, https://<resource>.services.ai.azure.com/api/projects/<project>),
+      any 1.0.0-beta.9+ version is fine. If you're on an older non-project-endpoint Foundry
+      resource, pin to 1.0.0-beta.8 or earlier instead — newer versions dropped that path.
+    -->
+    <PackageReference Include="Azure.AI.Projects" Version="1.0.0-beta.9" />
+    <PackageReference Include="Microsoft.Agents.AI.Foundry" Version="1.0.0-preview.1" />
+    <PackageReference Include="Azure.Identity" Version="1.13.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChessMas.Engine\ChessMas.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

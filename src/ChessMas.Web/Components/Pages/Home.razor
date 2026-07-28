@@ -1,0 +1,299 @@
+@page "/"
+@using System.Net.Http.Json
+@using System.Text.Json
+@inject IHttpClientFactory HttpClientFactory
+@implements IAsyncDisposable
+
+<h1>ChessMas — Multi-Agent Chess</h1>
+
+<div class="controls">
+    <label>
+        White:
+        <select @bind="_whiteProvider">
+            <option value="human">You</option>
+            <option value="claude">Claude (direct)</option>
+            <option value="gpt4o">GPT-4o (Azure OpenAI)</option>
+            <option value="foundry-gpt4o">GPT-4o (Azure AI Foundry)</option>
+            <option value="foundry-claude">Claude (Azure AI Foundry)</option>
+            <option value="local-llama">Local Llama (Ollama)</option>
+        </select>
+    </label>
+
+    <label>
+        Black:
+        <select @bind="_blackProvider">
+            <option value="human">You</option>
+            <option value="claude">Claude (direct)</option>
+            <option value="gpt4o">GPT-4o (Azure OpenAI)</option>
+            <option value="foundry-gpt4o">GPT-4o (Azure AI Foundry)</option>
+            <option value="foundry-claude">Claude (Azure AI Foundry)</option>
+            <option value="local-llama">Local Llama (Ollama)</option>
+        </select>
+    </label>
+
+    <button @onclick="StartGameAsync" disabled="@_isPolling">Start game</button>
+</div>
+
+@if (_gameId is not null)
+{
+    <p>Game ID: <code>@_gameId</code></p>
+}
+
+@if (_moveError is not null)
+{
+    <p class="move-error">@_moveError</p>
+}
+
+@if (_boardState is not null)
+{
+    <div class="board-and-history">
+        <ChessBoard Fen="@_boardState.Value.GetProperty("fen").GetString()" />
+
+        <div class="move-history">
+            <h3>Move history</h3>
+            <ol>
+                @foreach (var san in GetMoveHistory())
+                {
+                    <li>@san</li>
+                }
+            </ol>
+            @if (_boardState.Value.GetProperty("isInCheck").GetBoolean())
+            {
+                <p class="check-indicator">Check!</p>
+            }
+
+            @if (IsMyTurn())
+            {
+                <div class="your-move-panel">
+                    <h4>Your move (@CurrentSideToMove())</h4>
+                    <div class="legal-move-list">
+                        @foreach (var move in GetLegalMoves())
+                        {
+                            <button class="move-chip" @onclick="() => SubmitMoveAsync(move.Uci)" disabled="@_submittingMove">
+                                @move.San
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+            else if (_isPolling && _outcome is null)
+            {
+                <p class="waiting-indicator">Waiting for @CurrentSideToMove() (@CurrentSideKind())…</p>
+            }
+        </div>
+
+        <div class="cost-panel">
+            <h3>Estimated cost</h3>
+            @if (_costSummary is null)
+            {
+                <p class="cost-muted">No cost data yet.</p>
+            }
+            else
+            {
+                var total = _costSummary.Value.GetProperty("totalEstimatedCostUsd");
+                var white = _costSummary.Value.GetProperty("whiteEstimatedCostUsd");
+                var black = _costSummary.Value.GetProperty("blackEstimatedCostUsd");
+                var anyUnpriced = _costSummary.Value.GetProperty("anyUnpriced").GetBoolean();
+                var inputTokens = _costSummary.Value.GetProperty("totalInputTokens").GetInt64();
+                var outputTokens = _costSummary.Value.GetProperty("totalOutputTokens").GetInt64();
+
+                <p class="cost-total">@FormatUsd(total)</p>
+                <table class="cost-breakdown">
+                    <tbody>
+                        <tr><td>White</td><td>@FormatUsd(white)</td></tr>
+                        <tr><td>Black</td><td>@FormatUsd(black)</td></tr>
+                        <tr><td>Input tokens</td><td>@inputTokens.ToString("N0")</td></tr>
+                        <tr><td>Output tokens</td><td>@outputTokens.ToString("N0")</td></tr>
+                    </tbody>
+                </table>
+                @if (anyUnpriced)
+                {
+                    <p class="cost-warning">⚠ One or more calls used a model with no price-table entry — total is a partial estimate, not the real cost. Add it to appsettings' ModelPricing section.</p>
+                }
+                <p class="cost-disclaimer">
+                    Estimate from token counts × configured list price. A human seat always
+                    costs $0. Ignores prompt caching, batch discounts, and Foundry's CCU
+                    billing conversion for Claude — treat your actual invoice as authoritative.
+                </p>
+            }
+        </div>
+    </div>
+}
+
+@if (_outcome is not null)
+{
+    <div class="outcome-banner">
+        <strong>Game over:</strong> @_outcome.Value.GetProperty("status").GetString()
+        @{
+            var winnerProp = _outcome.Value.GetProperty("winner");
+        }
+        @if (winnerProp.ValueKind != JsonValueKind.Null)
+        {
+            <span> — winner: @winnerProp.GetString()</span>
+        }
+    </div>
+}
+
+@code {
+    private string _whiteProvider = "human";
+    private string _blackProvider = "foundry-gpt4o";
+    private string? _gameId;
+    private bool _whiteIsHuman;
+    private bool _blackIsHuman;
+    private JsonElement? _boardState;
+    private JsonElement? _outcome;
+    private JsonElement? _costSummary;
+    private bool _isPolling;
+    private bool _submittingMove;
+    private string? _moveError;
+    private CancellationTokenSource? _pollCts;
+
+    private async Task StartGameAsync()
+    {
+        _moveError = null;
+        var client = HttpClientFactory.CreateClient("Orchestrator");
+
+        var response = await client.PostAsJsonAsync("/games", new
+        {
+            whiteProvider = _whiteProvider,
+            blackProvider = _blackProvider
+        });
+        response.EnsureSuccessStatusCode();
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        _gameId = body.GetProperty("gameId").GetString();
+        _whiteIsHuman = body.GetProperty("whiteIsHuman").GetBoolean();
+        _blackIsHuman = body.GetProperty("blackIsHuman").GetBoolean();
+
+        _boardState = null;
+        _outcome = null;
+        _costSummary = null;
+
+        _pollCts?.Cancel();
+        _pollCts = new CancellationTokenSource();
+        _isPolling = true;
+        _ = PollGameStateAsync(_gameId!, _pollCts.Token);
+    }
+
+    private async Task SubmitMoveAsync(string uci)
+    {
+        if (_gameId is null || _submittingMove) return;
+
+        _submittingMove = true;
+        _moveError = null;
+        StateHasChanged();
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Orchestrator");
+            var side = CurrentSideToMove();
+            var response = await client.PostAsJsonAsync($"/games/{_gameId}/move", new { side, uci });
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+                _moveError = body.TryGetProperty("error", out var err)
+                    ? err.GetString()
+                    : $"Move was rejected ({response.StatusCode}).";
+            }
+            // On success, the next poll tick will pick up the new board state — including
+            // whether the engine actually accepted the move (a submitted-but-illegal move
+            // returns 202 here since submission itself succeeded; rejection shows up as
+            // the side-to-move NOT having advanced on the next /state poll).
+        }
+        finally
+        {
+            _submittingMove = false;
+        }
+    }
+
+    private async Task PollGameStateAsync(string gameId, CancellationToken token)
+    {
+        var client = HttpClientFactory.CreateClient("Orchestrator");
+
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var stateResponse = await client.GetAsync($"/games/{gameId}/state", token);
+                if (stateResponse.IsSuccessStatusCode)
+                {
+                    _boardState = await stateResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token);
+                }
+
+                var costResponse = await client.GetAsync($"/games/{gameId}/cost", token);
+                if (costResponse.IsSuccessStatusCode)
+                {
+                    _costSummary = await costResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token);
+                }
+
+                var outcomeResponse = await client.GetAsync($"/games/{gameId}/outcome", token);
+                if (outcomeResponse.StatusCode == System.Net.HttpStatusCode.OK)
+                {
+                    _outcome = await outcomeResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token);
+                    _isPolling = false;
+                    await InvokeAsync(StateHasChanged);
+                    break;
+                }
+
+                await InvokeAsync(StateHasChanged);
+
+                // Poll faster while it's a human's turn so a click's result (or rejection)
+                // shows up quickly; agent turns can take several seconds regardless, so a
+                // slower poll there doesn't cost perceived responsiveness.
+                var interval = IsMyTurn() ? TimeSpan.FromMilliseconds(400) : TimeSpan.FromSeconds(1);
+                await Task.Delay(interval, token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    private bool IsMyTurn()
+    {
+        if (_boardState is null || _outcome is not null) return false;
+        var side = CurrentSideToMove();
+        return side == "White" ? _whiteIsHuman : _blackIsHuman;
+    }
+
+    private string CurrentSideToMove() =>
+        _boardState?.GetProperty("sideToMove").GetString() ?? "White";
+
+    private string CurrentSideKind() =>
+        (CurrentSideToMove() == "White" ? _whiteIsHuman : _blackIsHuman) ? "you" : "agent";
+
+    private IEnumerable<(string Uci, string San)> GetLegalMoves()
+    {
+        if (_boardState is null) yield break;
+        foreach (var move in _boardState.Value.GetProperty("legalMoves").EnumerateArray())
+        {
+            yield return (move.GetProperty("uci").GetString() ?? "", move.GetProperty("san").GetString() ?? "");
+        }
+    }
+
+    private IEnumerable<string> GetMoveHistory()
+    {
+        if (_boardState is null) yield break;
+        foreach (var san in _boardState.Value.GetProperty("moveHistorySan").EnumerateArray())
+        {
+            yield return san.GetString() ?? "";
+        }
+    }
+
+    /// <summary>
+    /// Cost fields are nullable on the wire (JSON null) whenever any ply used an
+    /// unpriced model — GameCostTracker returns null rather than 0 in that case so the
+    /// UI can say "unknown" instead of falsely implying the game was free.
+    /// </summary>
+    private static string FormatUsd(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Null ? "unknown (unpriced model)" : $"${value.GetDecimal():F4}";
+
+    public async ValueTask DisposeAsync()
+    {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        await ValueTask.CompletedTask;
+    }
+}
