@@ -1,0 +1,40 @@
+name: Feature request
+description: Propose a change to how ChessMas plays, measures or is composed.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For anything architectural, please raise it here before writing a large PR so the
+        approach can be agreed first.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the situation you hit, not the solution you have in mind.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: invariants
+    attributes:
+      label: Does this preserve the project's invariants?
+      description: See CONTRIBUTING.md. Tick what holds; if one does not, explain why in the box below.
+      options:
+        - label: The engine remains the only authority on move legality
+        - label: Third-party chess API calls stay confined to `ChessMas.Engine/ChessGame.cs`
+        - label: Agents still read board state from the engine rather than from memory
+        - label: Cost remains a config-driven estimate that reports unknown as `null`
+
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: Trade-offs, or which invariant this breaks and why that is worth it

@@ -259,13 +259,18 @@ internal static class ChatClientFactory
     private static IChatClient CreateAnthropicClient(IConfigurationSection section)
     {
         var apiKey = section["ApiKey"];
-        var model = section["Model"] ?? "claude-sonnet-4-6";
+        var model = section["Model"] ?? "claude-sonnet-5";
 
+        // The parameterless ctor reads ANTHROPIC_API_KEY from the environment, which is how
+        // the AppHost injects the key; an explicit ApiKey in config wins when present.
         var client = string.IsNullOrWhiteSpace(apiKey)
             ? new Anthropic.AnthropicClient()
-            : new Anthropic.AnthropicClient(apiKey);
+            : new Anthropic.AnthropicClient(new Anthropic.Core.ClientOptions { ApiKey = apiKey });
 
-        return client.AsIChatClient(model);
+        // Anthropic's API requires max_tokens on every request — unlike the OpenAI-shaped
+        // APIs it has no server-side default, so a value has to be supplied here or every
+        // call fails. 1024 is ample for "one sentence of reasoning plus a tool call".
+        return client.AsIChatClient(model, defaultMaxOutputTokens: 1024);
     }
 
     private static IChatClient CreateOllamaClient(IConfigurationSection section)

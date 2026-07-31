@@ -60,7 +60,7 @@ public sealed class ChessTools
     /// its own Side — this is what stops White's agent from ever calling ProposeMove
     /// on Black's behalf, even if the LLM tries.
     /// </summary>
-    public IList<AIFunction> AsAIFunctions() =>
+    public IList<AITool> AsAIFunctions() =>
     [
         AIFunctionFactory.Create(GetBoardState),
         AIFunctionFactory.Create(ProposeMove)

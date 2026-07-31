@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChessMas — Multi-agent chess in C#, orchestrated by Aspire</title>
+<meta name="description" content="Two LLM agents play chess through a deterministic engine that is the only authority on legality. Microsoft Agent Framework, .NET Aspire, OpenTelemetry, and a live per-game cost estimate.">
+<style>
+:root {
+  --bg:      #07111d;
+  --surf:    #0d1a2f;
+  --surf2:   #132035;
+  --border:  #1e3050;
+  --text:    #e6edf3;
+  --dim:     #8b9eb5;
+  --amber:   #f59e0b;
+  --blue:    #3b82f6;
+  --green:   #3fb950;
+  --red:     #f85149;
+  --teal:    #22d3ee;
+  --mono: 'Cascadia Code','JetBrains Mono',Consolas,'Courier New',monospace;
+  --sans: -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: light) { :root {
+  --bg:#f0f6fc; --surf:#ffffff; --surf2:#f6f8fa; --border:#d0d7de;
+  --text:#1f2328; --dim:#636c76;
+  --amber:#b45309; --blue:#0969da; --green:#1a7f37; --red:#cf222e; --teal:#0891b2;
+}}
+:root[data-theme="dark"] {
+  --bg:#07111d; --surf:#0d1a2f; --surf2:#132035; --border:#1e3050;
+  --text:#e6edf3; --dim:#8b9eb5;
+  --amber:#f59e0b; --blue:#3b82f6; --green:#3fb950; --red:#f85149; --teal:#22d3ee;
+}
+:root[data-theme="light"] {
+  --bg:#f0f6fc; --surf:#ffffff; --surf2:#f6f8fa; --border:#d0d7de;
+  --text:#1f2328; --dim:#636c76;
+  --amber:#b45309; --blue:#0969da; --green:#1a7f37; --red:#cf222e; --teal:#0891b2;
+}
+
+*,*::before,*::after { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans);
+       line-height:1.65; -webkit-font-smoothing:antialiased; }
+.wrap { max-width:960px; margin:0 auto; padding:0 24px; }
+a { color:var(--blue); text-decoration:none; }
+a:hover { text-decoration:underline; }
+code { font-family:var(--mono); font-size:.9em; background:var(--surf2);
+       border:1px solid var(--border); border-radius:4px; padding:.1em .35em; }
+pre { background:var(--surf); border:1px solid var(--border); border-radius:10px;
+      padding:16px 18px; overflow-x:auto; }
+pre code { background:none; border:none; padding:0; font-size:.86rem; line-height:1.6; }
+h2 { font-size:1.5rem; margin:56px 0 16px; letter-spacing:-.01em; }
+h3 { font-size:1.05rem; margin:28px 0 8px; }
+
+header { padding:72px 0 8px; border-bottom:1px solid var(--border); }
+.eyebrow { font-family:var(--mono); font-size:.78rem; color:var(--amber);
+           letter-spacing:.12em; text-transform:uppercase; margin:0 0 12px; }
+h1 { font-size:clamp(2rem,5vw,3rem); line-height:1.12; margin:0 0 16px;
+     letter-spacing:-.025em; }
+.lede { font-size:1.15rem; color:var(--dim); max-width:64ch; margin:0 0 28px; }
+.badges { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 28px; }
+.badge { font-family:var(--mono); font-size:.72rem; padding:4px 10px; border-radius:999px;
+         border:1px solid var(--border); background:var(--surf); color:var(--dim); }
+.cta { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 40px; }
+.btn { display:inline-block; padding:10px 20px; border-radius:8px; font-weight:600;
+       font-size:.92rem; border:1px solid var(--border); background:var(--surf); color:var(--text); }
+.btn:hover { border-color:var(--blue); text-decoration:none; }
+.btn-primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+.btn-primary:hover { opacity:.9; text-decoration:none; }
+
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
+.card { background:var(--surf); border:1px solid var(--border); border-radius:12px; padding:20px 22px; }
+.card h3 { margin:0 0 8px; font-size:1rem; }
+.card p { margin:0; color:var(--dim); font-size:.93rem; }
+
+.note { border-left:3px solid var(--amber); background:var(--surf); border-radius:0 10px 10px 0;
+        padding:16px 20px; margin:24px 0; }
+.note p { margin:0; color:var(--dim); font-size:.94rem; }
+.note strong { color:var(--text); }
+
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:min(320px,100%);
+         border:1px solid var(--border); border-radius:8px; overflow:hidden; margin:8px 0 0; }
+.sq { aspect-ratio:1; display:flex; align-items:center; justify-content:center;
+      font-size:clamp(14px,3.4vw,22px); line-height:1; }
+.sq.l { background:#b9c6d6; } .sq.d { background:#5d7997; }
+
+.split { display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:start; }
+@media (max-width:720px){ .split { grid-template-columns:1fr; } }
+
+table { width:100%; border-collapse:collapse; font-size:.92rem; margin:8px 0; }
+th,td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--border); vertical-align:top; }
+th { color:var(--dim); font-weight:600; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; }
+.scroll { overflow-x:auto; }
+
+ul.clean { list-style:none; padding:0; margin:8px 0; }
+ul.clean li { padding-left:22px; position:relative; margin:8px 0; color:var(--dim); }
+ul.clean li::before { content:"→"; position:absolute; left:0; color:var(--teal); }
+ul.clean li strong { color:var(--text); }
+
+footer { margin-top:72px; padding:28px 0 56px; border-top:1px solid var(--border);
+         color:var(--dim); font-size:.88rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="eyebrow">Multi-agent systems · .NET</p>
+    <h1>Two language models play chess.<br>The engine decides what counts.</h1>
+    <p class="lede">
+      ChessMas puts a deterministic chess engine between the model and the board. Agents
+      propose moves; the engine accepts or rejects them. An LLM can never make an illegal
+      move stick — not because the prompt asks nicely, but because the architecture does
+      not offer a path.
+    </p>
+    <div class="badges">
+      <span class="badge">.NET 10</span>
+      <span class="badge">Aspire 13</span>
+      <span class="badge">Microsoft Agent Framework</span>
+      <span class="badge">OpenTelemetry</span>
+      <span class="badge">MIT</span>
+    </div>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/konradcinkusz/chess-mas">View on GitHub</a>
+      <a class="btn" href="https://github.com/konradcinkusz/chess-mas#running-it">Run it locally</a>
+      <a class="btn" href="https://github.com/konradcinkusz/chess-mas/blob/master/CONTRIBUTING.md">Contributing</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h2>The problem it was built to fix</h2>
+  <div class="split">
+    <div>
+      <p style="color:var(--dim)">
+        The predecessor to this project was a Python/Streamlit prototype whose main failure
+        mode was the model losing track of the position. Asked to reconstruct the board from
+        prose each turn, it would move the same piece repeatedly, or move a piece that was no
+        longer there.
+      </p>
+      <p style="color:var(--dim)">
+        That is not a prompt-engineering problem. It is a state problem, and it is fixed at
+        the architecture level: the agent asks the engine for the position and the legal-move
+        list every single turn, and chooses from that list. Nothing is remembered, so nothing
+        can be misremembered.
+      </p>
+    </div>
+    <div>
+      <div class="board" aria-hidden="true">
+        <div class="sq l">♜</div><div class="sq d">♞</div><div class="sq l">♝</div><div class="sq d"></div><div class="sq l">♚</div><div class="sq d">♝</div><div class="sq l">♞</div><div class="sq d">♜</div>
+        <div class="sq d">♟</div><div class="sq l">♟</div><div class="sq d">♟</div><div class="sq l">♟</div><div class="sq d"></div><div class="sq l">♟</div><div class="sq d">♟</div><div class="sq l">♟</div>
+        <div class="sq l"></div><div class="sq d"></div><div class="sq l"></div><div class="sq d"></div><div class="sq l"></div><div class="sq d"></div><div class="sq l"></div><div class="sq d"></div>
+        <div class="sq d"></div><div class="sq l"></div><div class="sq d"></div><div class="sq l"></div><div class="sq d">♟</div><div class="sq l"></div><div class="sq d"></div><div class="sq l"></div>
+        <div class="sq l"></div><div class="sq d"></div><div class="sq l"></div><div class="sq d"></div><div class="sq l"></div><div class="sq d"></div><div class="sq l">♙</div><div class="sq d">♛</div>
+        <div class="sq d"></div><div class="sq l"></div><div class="sq d"></div><div class="sq l"></div><div class="sq d"></div><div class="sq l">♙</div><div class="sq d"></div><div class="sq l"></div>
+        <div class="sq l">♙</div><div class="sq d">♙</div><div class="sq l">♙</div><div class="sq d">♙</div><div class="sq l">♙</div><div class="sq d"></div><div class="sq l"></div><div class="sq d">♙</div>
+        <div class="sq d">♖</div><div class="sq l">♘</div><div class="sq d">♗</div><div class="sq l">♕</div><div class="sq d">♔</div><div class="sq l">♗</div><div class="sq d">♘</div><div class="sq l">♖</div>
+      </div>
+      <p style="color:var(--dim);font-size:.85rem;margin-top:10px">
+        Fool's mate — <code>1. f3 e5 2. g4 Qh4#</code>. The shortest possible checkmate, and
+        the test that locks in the legality boundary.
+      </p>
+    </div>
+  </div>
+
+  <h2>How it is put together</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>The engine is the authority</h3>
+      <p>One method changes board state. Agents and humans both go through it — there is no
+      trusted caller and no separate "the human meant well" path.</p>
+    </div>
+    <div class="card">
+      <h3>One seam to the chess library</h3>
+      <p>Every third-party rules call lives in a single file. A version bump touches one
+      place, which matters for a small single-maintainer dependency.</p>
+    </div>
+    <div class="card">
+      <h3>Backends are configuration</h3>
+      <p>Claude, Azure OpenAI, Azure AI Foundry, a local Ollama model, or a human — per
+      side, chosen at runtime. Swapping who plays White is not a code change.</p>
+    </div>
+    <div class="card">
+      <h3>Aspire composes it</h3>
+      <p>The orchestration API, the Blazor UI, service discovery and OTLP export are wired
+      by the AppHost — the same composition pattern as CopilotScope.</p>
+    </div>
+    <div class="card">
+      <h3>Observable from ply one</h3>
+      <p>Illegal-move rate and decision latency per ply are OTel counters and histograms,
+      not log lines to grep. The natural next step is an Elo table per backend.</p>
+    </div>
+    <div class="card">
+      <h3>Costs are visible while you play</h3>
+      <p>Real token counts against a config-driven price table, updated live. An unpriced
+      model reports <em>unknown</em> — never a misleading $0.00.</p>
+    </div>
+  </div>
+
+  <h2>Run it</h2>
+  <p style="color:var(--dim)">
+    No API key needed to start. Pick <strong>You</strong> for both sides and you have a
+    working game on a fresh clone.
+  </p>
+<pre><code>git clone https://github.com/konradcinkusz/chess-mas.git
+cd chess-mas
+dotnet run --project src/ChessMas.AppHost</code></pre>
+  <p style="color:var(--dim)">To have a model play a side, set its key first:</p>
+<pre><code>cd src/ChessMas.AppHost
+dotnet user-secrets set "Parameters:anthropic-api-key" "sk-ant-..."</code></pre>
+
+  <h2>What the agent actually receives</h2>
+  <p style="color:var(--dim)">
+    Every turn, in full, from the engine — never from the model's own memory of earlier turns:
+  </p>
+  <div class="scroll">
+  <table>
+    <tr><th>Field</th><th>Why it is there</th></tr>
+    <tr><td><code>fen</code></td><td>The position, unambiguously. No prose reconstruction.</td></tr>
+    <tr><td><code>legalMoves</code></td><td>Every legal move in both UCI and SAN, so the model may reason in either notation. Choosing outside this list is the one thing it cannot do.</td></tr>
+    <tr><td><code>isInCheck</code></td><td>Stated explicitly rather than left to be inferred from the FEN.</td></tr>
+    <tr><td><code>moveHistorySan</code></td><td>The game so far, annotated — <code>O-O</code>, <code>a8=Q+</code>, <code>Qh4#</code>.</td></tr>
+    <tr><td><code>fullMoveNumber</code></td><td>Where the game is, for openings and time management.</td></tr>
+  </table>
+  </div>
+
+  <h2>Honest limits</h2>
+  <ul class="clean">
+    <li><strong>The cost figure is an estimate, not an invoice.</strong> Token counts against
+    list price. It does not model prompt caching, batch pricing or negotiated rates, and
+    Claude billed through Azure AI Foundry converts to Consumption Units before you are
+    charged. Treat it as "which backend burns more tokens per game".</li>
+    <li><strong>This is not a chess strength benchmark.</strong> One prompt, one tool
+    boundary, no opening book, no search. It measures whether a model can play legally and
+    coherently through a tool interface — not how well it plays.</li>
+    <li><strong>The API has no authentication.</strong> Anyone who can reach it can start a
+    game and therefore spend your tokens. It is a local-development default; see
+    <a href="https://github.com/konradcinkusz/chess-mas/blob/master/SECURITY.md">SECURITY.md</a>.</li>
+    <li><strong>Games live in memory.</strong> A restart loses them, and nothing evicts old
+    ones. Persistence is a known next step, not a shipped feature.</li>
+  </ul>
+
+  <div class="note">
+    <p><strong>Related work.</strong> ChessMas reuses the architectural approach of
+    <a href="https://github.com/konradcinkusz/CopilotScope">CopilotScope</a> — Aspire
+    composition, OpenTelemetry from day one, and quality signals treated as first-class
+    output rather than an afterthought.</p>
+  </div>
+
+</main>
+
+<footer class="wrap">
+  <p>MIT licensed · <a href="https://github.com/konradcinkusz/chess-mas">github.com/konradcinkusz/chess-mas</a></p>
+</footer>
+
+</body>
+</html>
