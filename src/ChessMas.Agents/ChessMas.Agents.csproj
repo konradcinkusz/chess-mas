@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <!-- Microsoft Agent Framework core: AIAgent, AsAIAgent, AIFunctionFactory. 1.0 GA (Apr 2026). -->
-    <PackageReference Include="Microsoft.Agents.AI" Version="1.15.0" />
+    <PackageReference Include="Microsoft.Agents.AI" Version="1.16.0" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="10.8.3" />
 
     <!--
