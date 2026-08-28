@@ -17,7 +17,7 @@
          is the currently recommended IChatClient-compatible Ollama connector. -->
     <PackageReference Include="OllamaSharp" Version="5.4.30" />
     <!-- Official Anthropic .NET SDK; exposes AnthropicClient.AsIChatClient(model). -->
-    <PackageReference Include="Anthropic" Version="12.39.0" />
+    <PackageReference Include="Anthropic" Version="12.44.0" />
     <!-- Needed here too: AgentBuilder constructs AIProjectClient directly for the
          Foundry provider branch before handing off to ChessMas.Agents.CreateFromFoundry. -->
     <PackageReference Include="Azure.AI.Projects" Version="2.1.0-beta.4" />
